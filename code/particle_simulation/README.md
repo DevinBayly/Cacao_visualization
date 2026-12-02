@@ -13,6 +13,7 @@ Everything that used to live (scattered across 54 cells) in
 now restructured into one script with one function per stage:
 **[`sap_flow_usd.py`](./sap_flow_usd.py)**.
 
+
 ---
 
 ## Quick start
@@ -119,6 +120,10 @@ python sap_flow_usd.py --skeleton test_skeleton.ply --flow test_flow.csv \
         v
    sap_flow.usdc  ---->  Blender: File > Open, scrub the timeline
 ```
+
+more detailed in a few steps is this flow chart 
+<img width="1531" height="506" alt="image" src="https://github.com/user-attachments/assets/2d519ce7-2486-4aa0-8f9c-b2a6a39034cb" />
+
 
 ---
 
