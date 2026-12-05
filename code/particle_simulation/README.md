@@ -19,9 +19,13 @@ now restructured into one script with one function per stage:
 ## Quick start
 
 ```bash
-# 1. dependencies (a ready .venv already exists in this folder)
-pip install numpy networkx usd-core        # usd-core provides the `pxr` module
-pip install pandas                         # optional, nicer CSV handling
+# 1. dependencies: one venv at the repo root, built from requirements.txt
+#    (see the comment at the top of requirements.txt for Windows commands)
+cd ../..                                   # from this folder up to the repo root
+python3.14 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+source .venv/bin/activate                  # then come back to this folder:
+cd code/particle_simulation
 
 # 2. no data yet? make a demo animation from pure random numbers
 python demo_random_usd.py --frames 100 --points 500 --out demo_random.usdc
@@ -239,4 +243,4 @@ python demo_random_usd.py --frames 240 --points 1000 --out demo.usdc --fps 24
 | `first_custom.usdc` | example output from the notebook era |
 | `skel-poly.polylines.txt` | original hand-labelled branch polylines |
 | `cors_vis_server.py` | tiny local CORS server for web prototyping of `--out-json` |
-| `.venv/` | ready-to-use virtualenv with all dependencies |
+| `../../requirements.txt` | pinned Python packages; the shared `.venv` lives at the repo root (not committed) |

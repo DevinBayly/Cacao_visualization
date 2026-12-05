@@ -1,0 +1,26 @@
+# Python packages for this repo, currently used by the sap flow particle
+# pipeline (code/particle_simulation/sap_flow_usd.py). One shared venv at
+# the repo root, so any future Python helpers for the skeleton stage can
+# use the same environment instead of a second one that drifts apart.
+#
+# Tested with Python 3.14 on Windows 10 and Ubuntu 24.04. usd-core had no
+# Python 3.15 build as of December 2026, so check that before moving to a
+# newer Python.
+#
+# Versions are pinned (==) so everyone gets the exact set that is known
+# to work; bump them deliberately and re-test, not by accident.
+#
+# Set up, from the repo root:
+#   Windows:  py -3.14 -m venv .venv
+#             .venv\Scripts\python.exe -m pip install -r requirements.txt
+#   Linux:    python3.14 -m venv .venv
+#             .venv/bin/python -m pip install -r requirements.txt
+#   (Ubuntu 24.04 needs the deadsnakes PPA for python3.14 and python3.14-venv.)
+
+numpy==2.5.5
+networkx==3.7
+# Provides the `pxr` module used to write the animated .usdc file.
+usd-core==26.11
+# Optional: sap_flow_usd.py falls back to the built-in csv module without it,
+# but it is the easiest way to explore the real sensor CSVs.
+pandas==3.1.2

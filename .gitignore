@@ -1,0 +1,8 @@
+# Virtual environments hold thousands of machine-specific files
+# (compiled packages, paths to *your* Python install), so they must
+# never be committed. Everyone rebuilds their own from requirements.txt.
+.venv/
+
+# Python's bytecode cache: regenerated automatically every run,
+# so committing it only creates noisy, meaningless diffs.
+__pycache__/
