@@ -6,3 +6,8 @@
 # Python's bytecode cache: regenerated automatically every run,
 # so committing it only creates noisy, meaningless diffs.
 __pycache__/
+
+# Personal experiment results from the pipeline. They can be regenerated
+# from the inputs at any time and are often large binary files, so only
+# results someone deliberately wants to share get committed elsewhere.
+outputs/

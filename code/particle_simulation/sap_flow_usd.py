@@ -176,6 +176,22 @@ def write_ply(path: Path, points: np.ndarray) -> None:
             f.write(f"{x} {y} {z}\n")
 
 
+def place_trunk_base_at_origin(skeleton_points: np.ndarray) -> np.ndarray:
+    """Move the whole skeleton so the base of the trunk sits at (0, 0, 0)."""
+    # Carolina's trace was drawn off to one side of the scene origin, with its
+    # lowest point about 3 m below Blender's ground plane, so the floor cut the
+    # tree in half and it sat away from the center of the grid. Her trace
+    # starts at the base of the trunk (no underground roots), so the lowest
+    # point IS the trunk base: moving it to the origin stands the tree on the
+    # ground, centered. We use that one point rather than the bounding-box
+    # center because a lopsided canopy would otherwise push the trunk off
+    # center.
+    trunk_base_index = np.argmin(skeleton_points[:, 2])
+    trunk_base_position = skeleton_points[trunk_base_index]
+    # Subtracting creates a new array, so the caller's points stay untouched.
+    return skeleton_points - trunk_base_position
+
+
 # ---------------------------------------------------------------------------
 # Stage 2: build the networkx graph from the point cloud
 # ---------------------------------------------------------------------------
@@ -440,13 +456,33 @@ def simulate(tracks: list[np.ndarray], root_of_track, flow: np.ndarray,
 # Stage 8: export the animated USD
 # ---------------------------------------------------------------------------
 
-def export_usd(time_steps: list[np.ndarray], out: Path, fps: float = 24.0) -> Path:
+def export_usd(time_steps: list[np.ndarray], out: Path, fps: float = 24.0,
+               particle_width: float = 0.1) -> Path:
     """Write /mypoints (UsdGeom.Points) with one position value per frame."""
     from pxr import Usd, UsdGeom, Vt
 
     out = Path(out)
     stage = Usd.Stage.CreateNew(str(out))
+
+    # Without these two settings USD assumes centimeters and Y-up, so Blender
+    # shrank the tree to 1/100 size and tipped it 90 degrees on import.
+    # Carolina's skeleton was traced in Blender: meters, with Z pointing up.
+    UsdGeom.SetStageMetersPerUnit(stage, UsdGeom.LinearUnits.meters)
+    UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
+
     pts = UsdGeom.Points.Define(stage, "/mypoints")
+
+    # USD stores point size as "widths" (a diameter, in scene units, which are
+    # meters now). Without it Blender falls back to a tiny default radius,
+    # which is why the dots looked microscopic and needed a Set Point Radius
+    # node. Every particle shares one size and the particle count never changes
+    # between frames, so a single untimed value covers the whole animation. If
+    # particles ever start entering and leaving mid-animation, this has to be
+    # written per frame instead, to match each frame's count.
+    particle_count = len(time_steps[0])
+    pts.CreateWidthsAttr(Vt.FloatArray([particle_width] * particle_count))
+    pts.SetWidthsInterpolation(UsdGeom.Tokens.vertex)
+
     points = pts.GetPointsAttr()
 
     t_end = len(time_steps) - 1
@@ -513,6 +549,7 @@ def run(args) -> None:
     # 1 - skeleton points
     points = load_ply(args.skeleton)
     log.info("loaded %d skeleton points from %s", len(points), args.skeleton)
+    points = place_trunk_base_at_origin(points)
 
     # 2 - graph
     g = build_graph(points, k=args.k, k_max=args.k_max)
@@ -540,7 +577,8 @@ def run(args) -> None:
                           spacing=args.spacing)
 
     # 8 - usd output
-    export_usd(time_steps, args.out, fps=args.fps)
+    export_usd(time_steps, args.out, fps=args.fps,
+               particle_width=args.particle_width)
 
     if args.out_json:
         export_json(time_steps, args.out_json)
@@ -585,6 +623,9 @@ def main() -> None:
     ap.add_argument("--spacing", type=float, default=20.0,
                     help="skeleton points between particles in each branch "
                          "stream (smaller = denser flow, default: 20)")
+    ap.add_argument("--particle-width", dest="particle_width", type=float,
+                    default=0.1,
+                    help="diameter of each particle in meters (default: 0.1)")
     ap.add_argument("--fps", type=float, default=24,
                     help="frame rate written into the USD time period "
                          "(default: 24)")
