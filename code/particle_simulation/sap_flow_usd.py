@@ -22,7 +22,7 @@ Pipeline (one function per stage, see README.md for a walkthrough):
 
 Usage:
     python sap_flow_usd.py --skeleton skeleton.ply --flow flow.csv \
-                           --out sap_flow.usdc [--num-roots 4] [--speed 1.0]
+                           --out sap_flow.usdc [--num-roots 1] [--speed 1.0]
 
 The flow CSV has one numeric column per root (same order as the
 discovered roots, i.e. sorted by y, lowest first) - or a single column
@@ -395,7 +395,7 @@ def load_flow_csv(path: Path, num_roots: int) -> np.ndarray:
 # ---------------------------------------------------------------------------
 
 def simulate(tracks: list[np.ndarray], root_of_track, flow: np.ndarray,
-             speed: float = 1.0, spacing: float = 20.0) -> list[np.ndarray]:
+             speed: float = 1.0, spacing: float = 5.0) -> list[np.ndarray]:
     """Advance continuous streams of particles along the tracks.
 
     Each track carries a stream of particles, staggered along its path
@@ -599,9 +599,13 @@ def main() -> None:
                          "rows = frames")
     ap.add_argument("--out", default="sap_flow.usdc", type=Path,
                     help="output USD file (default: sap_flow.usdc)")
-    ap.add_argument("--num-roots", type=int, default=4,
+    # Default is 1 because Carolina's hand trace starts at the trunk base, so
+    # it has a single true root. With the old default of 4, three branch tips
+    # about 2 m up the tree were wrongly treated as roots. Use a single-column
+    # flow CSV (e.g. test_flow_single.csv) with this default.
+    ap.add_argument("--num-roots", type=int, default=1,
                     help="number of endpoints at the base to treat as roots "
-                         "(default: 4)")
+                         "(default: 1, the trunk base)")
     ap.add_argument("--root-end", dest="root_end", choices=["low", "high"],
                     default="low",
                     help="which y end of the tree the roots are at: 'low' "
@@ -620,9 +624,13 @@ def main() -> None:
                          "(default: 60)")
     ap.add_argument("--speed", type=float, default=1.0,
                     help="global speed multiplier on top of the flow values")
-    ap.add_argument("--spacing", type=float, default=20.0,
+    # Default is 5 because with one root each tip has a single route, and the
+    # average route on Carolina's trace is only ~17 points long: at the old
+    # spacing of 20 most routes carried just one particle and the tree looked
+    # empty.
+    ap.add_argument("--spacing", type=float, default=5.0,
                     help="skeleton points between particles in each branch "
-                         "stream (smaller = denser flow, default: 20)")
+                         "stream (smaller = denser flow, default: 5)")
     ap.add_argument("--particle-width", dest="particle_width", type=float,
                     default=0.1,
                     help="diameter of each particle in meters (default: 0.1)")

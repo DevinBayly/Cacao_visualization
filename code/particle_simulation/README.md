@@ -31,8 +31,9 @@ cd code/particle_simulation
 python demo_random_usd.py --frames 100 --points 500 --out demo_random.usdc
 
 # 3. the real pipeline (sample inputs included in this folder)
-python sap_flow_usd.py --skeleton test_skeleton.ply --flow test_flow.csv \
-                       --out sap_flow.usdc
+#    (one root by default, so use the single-column flow file)
+python sap_flow_usd.py --skeleton dayPOST_treestructure.ply \
+                       --flow test_flow_single.csv --out sap_flow.usdc
 
 # 4. open sap_flow.usdc in Blender, select /mypoints, scrub the timeline
 ```
@@ -150,7 +151,8 @@ more detailed in a few steps is this flow chart
    A point is a branch tip if its two nearest neighbours sit in almost
    the *same* direction (angle `< --tip-angle`, default 60°); interior
    points have neighbours on opposite sides (~180°). Tips are then
-   sorted by their y (height) coordinate: the `--num-roots` (default 4)
+   sorted by their y (height) coordinate: the `--num-roots` (default 1,
+   because Carolina's hand trace starts at a single trunk base)
    tips at the end of the y range chosen by `--root-end` are the
    **roots** at the base of the tree, the rest are the **leaf tips**.
    `--root-end low` (default, the old notebook convention) puts the
@@ -176,7 +178,7 @@ more detailed in a few steps is this flow chart
 
 7. **Simulate (`simulate`)**
    Each track carries a **continuous stream** of particles, staggered
-   `--spacing` skeleton points apart along the path (default 20).
+   `--spacing` skeleton points apart along the path (default 5).
    Every frame each particle advances by
    `--speed × flow[root, frame]` skeleton points; progress is
    fractional and positions are **linearly interpolated** between
@@ -236,9 +238,9 @@ python demo_random_usd.py --frames 240 --points 1000 --out demo.usdc --fps 24
 |---|---|
 | `sap_flow_usd.py` | the main pipeline (this README describes it) |
 | `demo_random_usd.py` | random-data demo, no inputs needed |
-| `test_skeleton.ply` | sample skeleton (converted from `skel-poly.polylines.txt`) |
-| `test_flow.csv` | sample synthetic flow, one column per root (4 × 158 frames) |
-| `test_flow_single.csv` | same flow as a single rate column applied to all branches |
+| `dayPOST_treestructure.ply` | Carolina's hand-traced skeleton (one trunk base; the current input) |
+| `test_flow_single.csv` | sample synthetic flow as a single rate column; matches the default of one root |
+| `test_flow.csv` | same flow as one column per root (4 × 158 frames); only for `--num-roots 4` |
 | `networkx_curve_separation.ipynb` | the original notebook — kept for history |
 | `first_custom.usdc` | example output from the notebook era |
 | `skel-poly.polylines.txt` | original hand-labelled branch polylines |
