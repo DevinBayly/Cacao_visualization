@@ -11,3 +11,5 @@ __pycache__/
 # from the inputs at any time and are often large binary files, so only
 # results someone deliberately wants to share get committed elsewhere.
 outputs/
+
+.vscode/

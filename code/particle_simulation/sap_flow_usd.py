@@ -218,14 +218,14 @@ def build_graph(points: np.ndarray, k: int = 4, k_max: int = 12) -> nx.Graph:
     to `k_max`) until the graph is one connected component, so sparse
     skeleton exports still bridge across branch junctions.
     """
-    n = len(points)
+    num_of_points = len(points)
     nn_full = _knn(points, k_max)
 
     g = None
     for k_try in range(k, k_max + 1):
         g = nx.Graph()
-        g.add_nodes_from(range(n))
-        for i in range(n):
+        g.add_nodes_from(range(num_of_points))
+        for i in range(num_of_points):
             for j in nn_full[i, :k_try]:
                 g.add_edge(i, int(j))
         if nx.number_connected_components(g) == 1:
