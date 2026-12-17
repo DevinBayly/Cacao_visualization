@@ -22,14 +22,16 @@ Pipeline (one function per stage, see README.md for a walkthrough):
 
 Usage:
     python sap_flow_usd.py --skeleton skeleton.ply --flow flow.csv \
-                           --out sap_flow.usdc [--num-roots 4] [--speed 1.0]
+                           --out sap_flow.usdc [--num-roots 4] [--num-particles 200]
 
 The flow CSV has one numeric column per root (same order as the
 discovered roots, i.e. sorted by y, lowest first) - or a single column
 with the overall sap flow rate, which is then applied to every branch.
 An optional leading "time" column is ignored.  Flow values are used as
-a per-frame speed multiplier: a value of 0 freezes the particles,
-larger values make them travel faster along the skeleton.
+per-frame velocities along each track: a value of 0 freezes the
+particles, larger values make them travel faster along the skeleton.
+Particle positions are defined purely by the flow CSV plus the task
+layout - there are no extra speed/spacing knobs.
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ import json
 import logging
 import struct
 from pathlib import Path
+from plyfile import PlyData
 
 import networkx as nx
 import numpy as np
@@ -193,8 +196,8 @@ def _knn(points: np.ndarray, k: int, chunk: int = 512) -> np.ndarray:
     return nn
 
 
-def build_graph(points: np.ndarray, k: int = 4, k_max: int = 12) -> nx.Graph:
-    """Rebuild the skeleton's connectivity from a raw point cloud.
+def build_graph(hand_drawn) -> nx.Graph:
+    """Build network from plyData passed into the function, hand_drawn is a plyfile
 
     The original notebook fed hand-labelled polyline branches into the
     graph; a PLY point cloud has no ordering, so we connect each point
@@ -202,29 +205,40 @@ def build_graph(points: np.ndarray, k: int = 4, k_max: int = 12) -> nx.Graph:
     to `k_max`) until the graph is one connected component, so sparse
     skeleton exports still bridge across branch junctions.
     """
-    n = len(points)
-    nn_full = _knn(points, k_max)
+    
 
-    g = None
-    for k_try in range(k, k_max + 1):
-        g = nx.Graph()
-        g.add_nodes_from(range(n))
-        for i in range(n):
-            for j in nn_full[i, :k_try]:
-                g.add_edge(i, int(j))
-        if nx.number_connected_components(g) == 1:
-            log.info("graph connected with k=%d neighbours", k_try)
-            break
-    else:
-        log.warning(
-            "graph still has %d components at k=%d - some tips may be "
-            "unreachable", nx.number_connected_components(g), k_max
-        )
+    g = nx.Graph()
+    n=1
+    mp = {}
+    for edgei in range(hand_drawn["edge"].count):
+        vertices = hand_drawn["edge"][edgei]
+        for vi in vertices:
+            point= hand_drawn["vertex"][vi]
+            key = str(dict(x=point[0],y=point[1],z=point[2]))
+            if mp.get(key,-1) !=-1:
+                continue
+            mp[key] =n
+            n+=1
 
-    for i, (x, y, z) in enumerate(points):
-        g.nodes[i]["x"], g.nodes[i]["y"], g.nodes[i]["z"] = (
-            float(x), float(y), float(z)
-        )
+
+
+    #Path("all_data.json").write_text(json.dumps([json.loads(k.replace("'",'"')) for k in mp.keys()]))
+
+
+
+    for edgei in range(hand_drawn["edge"].count):
+        vertices = hand_drawn["edge"][edgei]
+        start = hand_drawn["vertex"][vertices[0]]
+        end = hand_drawn["vertex"][vertices[1]]
+        sdict = dict(x=start[0],y=start[1],z=start[2])
+        edict = dict(x=end[0],y=end[1],z=end[2])
+        s_id = vertices[0]
+        e_id = vertices[1]
+
+       
+        g.add_nodes_from([(int(s_id),sdict),(int(e_id),edict)])
+        g.add_edge(s_id,e_id)
+
     return g
 
 
@@ -247,36 +261,48 @@ def find_tip_candidates(points: np.ndarray, angle: float = 60.0) -> np.ndarray:
 # Stage 3: find the roots and leaf tips
 # ---------------------------------------------------------------------------
 
-def find_roots_tips(g: nx.Graph, points: np.ndarray, num_roots: int,
-                    tip_angle: float = 60.0, root_end: str = "low"):
+def find_roots_tips(g: nx.Graph):
     """Split the dead-end tips into roots and leaf tips.
 
-    Tips are sorted by their y (height) coordinate and the `num_roots`
-    tips at `root_end` ("low" = smallest y, "high" = largest y) are
-    the roots (the tree base); the rest are the leaf tips sap must
-    reach.  `root_end` exists because it depends on how your skeleton
-    was exported which way y points - if the particles appear to run
-    backwards over the tree, flip it.
+    Tips are sorted by their y (height) coordinate
     """
-    tips = find_tip_candidates(points, angle=tip_angle)
-    if len(tips) < num_roots + 1:
-        raise ValueError(
-            f"expected at least {num_roots + 1} tip candidates, found "
-            f"{len(tips)} - try a larger --tip-angle"
-        )
-    # note that sometimes we want 1 for y, but if the model comes from blender, then 2 for z height
-    ys = points[tips, 2]
-    order = tips[np.argsort(ys, kind="stable")]
-    if root_end == "high":
-        order = order[::-1]
-    roots = [int(i) for i in order[:num_roots]]
-    tips = [int(i) for i in order[num_roots:]]
-    root_ys = [points[r, 1] for r in roots]
-    log.info(
-        "found %d roots (y at %s end: %s), %d leaf tips",
-        len(roots), root_end,
-        ", ".join(f"{y:.3f}" for y in root_ys), len(tips),
-    )
+    # TODO figure out how to have this system behave correctly if we have multiple components
+
+
+    components = nx.connected_components(g)
+
+
+
+
+    components_and_timesteps =[]
+    yvals = []
+    for component in components:
+        print("iterating over component,",component)
+        # we need to look for all the points that only have one connection to another, these will be the tips of the tree (roots, and leaves)
+        for n in component:
+            if g.degree(n) ==1:
+                attrs = nx.get_node_attributes(g,"y")
+                # note that sometimes this above part needs to be added so the paths start at the right place
+                #attrs = nx.get_node_attributes(g,"z")
+                yvals.append([n,attrs[n]]) # add the node identifier n and the y coordinate to a yvals list
+    
+    #this will return only the y value when we sort the list
+    def sorted(x):
+        return x[1]
+    
+    # sort based on the y value element for each
+    yvals.sort(key=sorted)
+    
+    
+    # get the nodes below -1 y, they are the roots of the tree
+    # NOTE when working with different 3d models this logic may need to change
+    # generate shortest paths from them
+    # add all of them to a list
+    roots = [e[0] for e in yvals[:1]]
+    
+    # print("roots",roots)
+    # the rest of the ids are the tips of the leaves
+    tips = [e[0] for e in yvals[1:]]
     return roots, tips
 
 
@@ -511,24 +537,24 @@ def export_obj_curves(g: nx.Graph, paths: list[dict], out_dir: Path) -> Path:
 
 def run(args) -> None:
     # 1 - skeleton points
-    points = load_ply(args.skeleton)
-    log.info("loaded %d skeleton points from %s", len(points), args.skeleton)
+    hand_drawn_ply = PlyData.read(args.skeleton)
+    log.info("loaded %d skeleton points and %d skeleton edges from %s", hand_drawn_ply["vertex"].count,hand_drawn_ply["edge"].count, args.skeleton)
+
 
     # 2 - graph
-    g = build_graph(points, k=args.k, k_max=args.k_max)
+    g = build_graph(hand_drawn_ply)
     log.info("built graph: %d nodes, %d edges", g.number_of_nodes(),
              g.number_of_edges())
 
     # 3 - roots / tips
-    roots, tips = find_roots_tips(g, points, args.num_roots,
-                                  tip_angle=args.tip_angle,
-                                  root_end=args.root_end)
+    roots, tips = find_roots_tips(g )
 
     # 4 - paths
     paths = compute_paths(g, roots, tips)
 
     # 5 - tracks  (remember which root each track starts from)
     tracks = build_tracks(g, paths)
+    track_dists, _ = compute_track_dists(tracks)
     root_index = {r: i for i, r in enumerate(roots)}
     root_of_track = np.array([root_index[p["source"]] for p in paths])
 
@@ -536,8 +562,8 @@ def run(args) -> None:
     flow = load_flow_csv(args.flow, len(roots))
 
     # 7 - simulation
-    time_steps = simulate(tracks, root_of_track, flow, speed=args.speed,
-                          spacing=args.spacing)
+    time_steps = simulate(tracks, track_dists, root_of_track, flow,
+                          num_particles=args.num_particles)
 
     # 8 - usd output
     export_usd(time_steps, args.out, fps=args.fps)
